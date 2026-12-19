@@ -9,16 +9,16 @@ An installable web app for iPhone, hosted on GitHub Pages. There's no build step
 - Each item has a **due date**, a **repeat** interval, and a **remind me** lead time (for example, a passport: every 10 years, remind 9 months ahead).
 - Statuses: **Overdue** (past due), **Act now** (inside the reminder window), **Soon** (the window opens within 60 days), **All set**.
 - **Mark as renewed** logs the completion (with an optional cost) and moves the due date to the next cycle.
-- **Sync:** items are stored as `items.json` in a separate private repo (`lead-time-data`) through the GitHub API, so every connected device sees the same list. If two devices edit at once, the edits are merged item by item and the most recent change wins.
+- **Sync:** items are stored as `items.json` in a separate private repo (`times-and-seasons-data`) through the GitHub API, so every connected device sees the same list. If two devices edit at once, the edits are merged item by item and the most recent change wins.
 
 ## Setup
 
 1. **Hosting:** in this repo, go to Settings → Pages → Deploy from a branch → `main` / root.
-2. **Data repo:** create a **private** repo named `lead-time-data`. It can start empty.
+2. **Data repo:** create a **private** repo named `times-and-seasons-data`. It can start empty.
 3. **Token:** GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token.
-   - Repository access: *Only select repositories* → `lead-time-data`
+   - Repository access: *Only select repositories* → `times-and-seasons-data`
    - Permissions → Repository → **Contents: Read and write**
-4. **iPhone:** open the Pages URL in Safari → Share → **Add to Home Screen**. Open the app from the Home Screen, then go to Settings → enter your username, `lead-time-data`, and the token → Connect.
+4. **iPhone:** open the Pages URL in Safari → Share → **Add to Home Screen**. Open the app from the Home Screen, then go to Settings → enter your username, `times-and-seasons-data`, and the token → Connect.
 
 The token is saved only in the app's storage on that device. To revoke access, delete the token on GitHub.
 

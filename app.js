@@ -914,7 +914,7 @@ function openSettings() {
       <div class="flabel">Sync with GitHub</div>
       <form class="fgroup" id="syncForm" autocomplete="off">
         <div class="frow"><label>Owner</label><input name="owner" placeholder="your-username" value="${esc(s?.owner || '')}" autocapitalize="off" spellcheck="false" required></div>
-        <div class="frow"><label>Repository</label><input name="repo" placeholder="lead-time-data" value="${esc(s?.repo || 'lead-time-data')}" autocapitalize="off" spellcheck="false" required></div>
+        <div class="frow"><label>Repository</label><input name="repo" placeholder="times-and-seasons-data" value="${esc(s?.repo || 'times-and-seasons-data')}" autocapitalize="off" spellcheck="false" required></div>
         <div class="frow"><label>Token</label><input name="token" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false" required></div>
       </form>
       <p class="fnote">Your items are saved as <span class="mono">items.json</span> in a private repo, so every device you connect sees the same list. Use a fine-grained token limited to that one repo with <b>Contents: Read and write</b>. It is stored only on this device.</p>
