@@ -26,5 +26,5 @@ The token is saved only in the app's storage on that device. To revoke access, d
 
 - [x] Items, statuses, renew and roll forward, history, starter list
 - [x] GitHub sync across devices
-- [ ] Push notifications (scheduled GitHub Action in the data repo + Web Push)
+- [x] Push notifications (daily GitHub Action in the data repo + Web Push)
 - [ ] Scan a passport (MRZ) or driver's license (PDF417 barcode) to fill in the date

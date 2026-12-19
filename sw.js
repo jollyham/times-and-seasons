@@ -1,5 +1,5 @@
 // Times and Seasons service worker: offline app shell. Bump VERSION on each release.
-const VERSION = 'ts-1.0.0';
+const VERSION = 'ts-1.1.0';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -24,4 +24,34 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html')))
   );
+});
+
+// ---- Push notifications (sent by the daily job in the data repo) ----
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
+  const title = d.title || 'Times and Seasons';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: d.body || '',
+    tag: d.tag || undefined,
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
+    data: { item: d.item || null },
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const item = e.notification.data && e.notification.data.item;
+  const url = new URL(item ? `./?item=${encodeURIComponent(item)}` : './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const win = wins[0];
+    if (win) {
+      await win.focus();
+      if (item) win.postMessage({ openItem: item });
+      return;
+    }
+    await self.clients.openWindow(url);
+  })());
 });

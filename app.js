@@ -1,7 +1,9 @@
 'use strict';
 /* Times and Seasons — renewals and deadlines with reminders that come early. */
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
+// Public half of the Web Push signing key; the private half is a secret in the data repo.
+const VAPID_PUBLIC = 'BNtTFZQXas0eEWmwaQFBmhMrnq4gJUSIKrujWWi9aU7ahPQ-Mb7_tmRVe3LCd0a5u2P2D-387voqtWP0B_EcqsQ';
 
 /* =========================================================
    Icons
@@ -922,6 +924,7 @@ function openSettings() {
     `;
     return `
       ${syncBlock}
+      ${notifBlock()}
       <div class="flabel">Data</div>
       <div class="fgroup">
         <button class="frow tap" data-act="starter" style="width:100%"><span class="k">Add from starter list</span><span class="v"></span><span class="chev">${ICONS.chev}</span></button>
@@ -937,8 +940,48 @@ function openSettings() {
     `;
   }
 
+  function notifBlock() {
+    let inner;
+    if (!Push.supported()) {
+      inner = Push.isIOS() && !Push.standalone()
+        ? `<p class="fnote" style="margin-top:0">Open Times &amp; Seasons from your Home Screen to turn on notifications. iOS only allows them for Home Screen apps.</p>`
+        : `<p class="fnote" style="margin-top:0">This browser doesn't support push notifications.</p>`;
+    } else if (!Sync.enabled()) {
+      inner = `<p class="fnote" style="margin-top:0">Connect sync above first. Reminders are sent each morning from your data repo.</p>`;
+    } else if (Push.on()) {
+      inner = `
+        <div class="fgroup">
+          <div class="frow"><span class="k">This ${esc(Push.deviceName())}</span><span class="v" style="color:var(--ok);font-weight:600">On</span></div>
+        </div>
+        <p class="fnote">Each morning you'll hear about anything in its reminder window: when the window opens, then every week or two, daily in the last 3 days, and every 3 days once overdue.</p>
+        <button class="btn btn-secondary" data-act="pushtest">Show a sample notification</button>
+        <button class="btn btn-danger" data-act="pushoff" style="margin-bottom:24px">Turn off on this ${esc(Push.deviceName())}</button>`;
+    } else {
+      inner = `
+        <p class="fnote" style="margin-top:0">Get a nudge on this ${esc(Push.deviceName())} when something enters its reminder window.</p>
+        <button class="btn btn-primary" data-act="pushon" style="margin-bottom:24px">Turn on notifications</button>`;
+    }
+    return `<div class="flabel">Notifications</div>${inner}`;
+  }
+
   function bind() {
     const on = (act, fn, ev = 'click') => $(`[data-act="${act}"]`, sh.body)?.addEventListener(ev, fn);
+    on('pushon', async (e) => {
+      const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Turning on…';
+      try { await Push.enable(); toast('Notifications on'); } catch (err) { toast(err.message || String(err), 5000); }
+      draw();
+    });
+    on('pushoff', async (e) => {
+      const btn = e.currentTarget; btn.disabled = true;
+      try { await Push.disable(); toast('Notifications off'); } catch (err) { toast(err.message || String(err), 5000); }
+      draw();
+    });
+    on('pushtest', async () => {
+      const reg = await navigator.serviceWorker.ready;
+      const sample = live().filter(i => ['act', 'overdue'].includes(statusOf(i))).sort((a, b) => a.due.localeCompare(b.due))[0];
+      const body = sample ? notifBody(sample) : 'This is what a reminder looks like.';
+      await reg.showNotification(sample ? sample.name : 'Times and Seasons', { body, tag: 'sample', icon: 'icons/icon-192.png', data: { item: sample?.id } });
+    });
     on('connect', async (e) => {
       const f = $('#syncForm', sh.body);
       const cfg = { owner: f.owner.value.trim(), repo: f.repo.value.trim(), token: f.token.value.trim(), path: 'items.json', branch: 'main' };
@@ -987,6 +1030,80 @@ function openSettings() {
   }
   draw();
 }
+
+/* =========================================================
+   Push notifications
+   The daily GitHub Action in the data repo reads items.json and
+   subscriptions.json, and sends pushes to every registered device.
+   ========================================================= */
+const Push = {
+  supported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; },
+  standalone() { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; },
+  isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); },
+  deviceId() { let id = LS.get('lt.device', null); if (!id) { id = uid(); LS.set('lt.device', id); } return id; },
+  deviceName() {
+    const ua = navigator.userAgent;
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'iPad';
+    if (/Android/.test(ua)) return 'Android';
+    if (/Mac/.test(ua)) return 'Mac';
+    if (/Windows/.test(ua)) return 'Windows PC';
+    return 'Browser';
+  },
+  on() { return !!LS.get('lt.push', null)?.on && this.supported() && Notification.permission === 'granted'; },
+
+  async enable() {
+    // Must be the first await in a tap handler: iOS only asks inside a user gesture.
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Notifications are blocked. Turn them on in iOS Settings → Notifications → Times & Seasons.');
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    const key = b64urlToBytes(VAPID_PUBLIC);
+    if (sub) {
+      const cur = sub.options?.applicationServerKey;
+      if (cur && !sameBytes(new Uint8Array(cur), key)) { await sub.unsubscribe(); sub = null; }
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const j = sub.toJSON();
+    const device = this.deviceId();
+    await this.updateRemote(list => [
+      ...list.filter(x => x.device !== device && x.endpoint !== j.endpoint),
+      { device, name: this.deviceName(), endpoint: j.endpoint, keys: j.keys, added: nowIso() },
+    ], `Turn on notifications (${this.deviceName()})`);
+    LS.set('lt.push', { on: true, endpoint: j.endpoint });
+  },
+
+  async disable() {
+    const device = this.deviceId();
+    try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch {}
+    await this.updateRemote(list => list.filter(x => x.device !== device), `Turn off notifications (${this.deviceName()})`);
+    LS.del('lt.push');
+  },
+
+  // Read-modify-write subscriptions.json with retry on conflicting writes.
+  async updateRemote(mutate, message) {
+    if (!Sync.enabled()) throw new Error('Connect sync first: reminders are sent from your data repo.');
+    const s = state.sync;
+    const url = `https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/contents/subscriptions.json`;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const res = await fetch(`${url}?ref=${encodeURIComponent(s.branch || 'main')}&t=${Date.now()}`, { headers: Sync.headers(), cache: 'no-store' });
+      let list = [], sha;
+      if (res.ok) { const j = await res.json(); sha = j.sha; try { list = JSON.parse(b64decode(j.content || '')).devices || []; } catch {} }
+      else if (res.status !== 404) throw await Sync.err(res);
+      const devices = mutate(list);
+      const body = { message, branch: s.branch || 'main', content: b64encode(JSON.stringify({ devices }, null, 2) + '\n'), ...(sha ? { sha } : {}) };
+      const put = await fetch(url, { method: 'PUT', headers: { ...Sync.headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (put.ok) return;
+      if (put.status !== 409 && put.status !== 422) throw await Sync.err(put);
+    }
+    throw new Error('Could not save — try again.');
+  },
+};
+function b64urlToBytes(s) {
+  const b64 = (s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+}
+const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 function timeAgo(iso) {
   const s = Math.round((Date.now() - new Date(iso)) / 1000);
@@ -1059,7 +1176,33 @@ function init() {
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
+    // A tapped notification while the app is already open.
+    navigator.serviceWorker.addEventListener('message', e => { if (e.data?.openItem) openFromNotification(e.data.openItem); });
   }
+  // A tapped notification that launched the app.
+  const itemParam = new URLSearchParams(location.search).get('item');
+  if (itemParam) {
+    history.replaceState(null, '', location.pathname);
+    openFromNotification(itemParam);
+  }
+}
+
+function openFromNotification(id) {
+  const tryOpen = (n) => {
+    if (byId(id)) { while (sheetStack.length) sheetStack[sheetStack.length - 1].close(); openDetail(id); }
+    else if (n > 0) setTimeout(() => tryOpen(n - 1), 600); // item may arrive with the first sync
+  };
+  tryOpen(8);
+}
+
+// Same wording as the daily reminder job.
+function notifBody(it, today = todayStr()) {
+  const d = daysBetween(today, it.due);
+  const date = fmtDate(it.due, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  if (d < 0) return `Overdue by ${span(d)} (was due ${date})`;
+  if (d === 0) return `Due today`;
+  if (d === 1) return `Due tomorrow`;
+  return `Due in ${span(d)} — ${date}`;
 }
 
 if (typeof document !== 'undefined') init();
