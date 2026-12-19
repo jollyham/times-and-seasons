@@ -1,5 +1,5 @@
 'use strict';
-/* Lead Time — renewals and deadlines with lead-time reminders. */
+/* Times and Seasons — renewals and deadlines with reminders that come early. */
 
 const APP_VERSION = '1.0.0';
 
@@ -258,7 +258,7 @@ const Sync = {
   async putRemote(items, sha) {
     const body = {
       message: `Update items (${new Date().toLocaleString()})`,
-      content: b64encode(JSON.stringify({ app: 'lead-time', version: 1, updated: nowIso(), items }, null, 2) + '\n'),
+      content: b64encode(JSON.stringify({ app: 'times-and-seasons', version: 1, updated: nowIso(), items }, null, 2) + '\n'),
       branch: state.sync.branch || 'main',
     };
     if (sha) body.sha = sha;
@@ -964,10 +964,10 @@ function openSettings() {
     });
     on('starter', () => openStarter());
     on('export', () => {
-      const blob = new Blob([JSON.stringify({ app: 'lead-time', version: 1, exported: nowIso(), items: state.items }, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify({ app: 'times-and-seasons', version: 1, exported: nowIso(), items: state.items }, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `lead-time-${todayStr()}.json`;
+      a.download = `times-and-seasons-${todayStr()}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     });
@@ -982,7 +982,7 @@ function openSettings() {
         save();
         toast(`Imported ${items.filter(i => !i.deleted).length} items`);
         draw();
-      } catch { toast('That file isn\u2019t a Lead Time backup'); }
+      } catch { toast('That file isn\u2019t a Times and Seasons backup'); }
     }, 'change');
   }
   draw();

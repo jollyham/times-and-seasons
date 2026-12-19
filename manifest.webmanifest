@@ -1,6 +1,6 @@
 {
-  "name": "Lead Time",
-  "short_name": "Lead Time",
+  "name": "Times and Seasons",
+  "short_name": "Seasons",
   "description": "Renewals and deadlines, with reminders that come early enough to act.",
   "start_url": "./",
   "scope": "./",
