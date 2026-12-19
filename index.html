@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Lead Time</title>
+  <meta name="description" content="Renewals and deadlines, with reminders that come early enough to act.">
+  <meta name="theme-color" content="#eef1f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0d14" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Lead Time">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+  </div>
+
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <span class="topbar-title">Lead Time</span>
+    </div>
+  </header>
+
+  <div class="top-actions">
+    <button class="glass icon-btn" id="syncBtn" aria-label="Sync status"></button>
+    <button class="glass icon-btn" id="settingsBtn" aria-label="Settings"></button>
+  </div>
+
+  <main id="main">
+    <h1 class="large-title">Lead Time</h1>
+    <p class="subtitle" id="subtitle"></p>
+    <section class="summary" id="summary"></section>
+    <nav class="chips" id="chips" aria-label="Categories"></nav>
+    <section id="list"></section>
+  </main>
+
+  <div class="dock">
+    <label class="glass search">
+      <span class="search-ico"></span>
+      <input id="search" type="search" placeholder="Search" autocomplete="off" enterkeyhint="search">
+    </label>
+    <button class="glass add-btn" id="addBtn" aria-label="Add item"></button>
+  </div>
+
+  <div id="sheets"></div>
+  <div id="toast" class="toast glass" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

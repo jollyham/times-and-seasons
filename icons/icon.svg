@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5ac8fa"/>
+      <stop offset=".55" stop-color="#0a84ff"/>
+      <stop offset="1" stop-color="#5e5ce6"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".3" cy=".15" r=".8">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+      <stop offset=".6" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".7"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <g fill="none" stroke="url(#glass)" stroke-width="58" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M332 232h360M332 792h360"/>
+    <path d="M372 232v108a140 140 0 0 0 56 112l84 68 84-68a140 140 0 0 0 56-112V232"/>
+    <path d="M372 792V684a140 140 0 0 1 56-112l84-52 84 52a140 140 0 0 1 56 112v108"/>
+  </g>
+  <path d="M430 792v-70a90 90 0 0 1 36-72l46-32 46 32a90 90 0 0 1 36 72v70z" fill="#fff" fill-opacity=".9"/>
+</svg>
