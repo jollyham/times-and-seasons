@@ -1,7 +1,7 @@
 'use strict';
 /* Times and Seasons — renewals and deadlines with reminders that come early. */
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 // Public half of the Web Push signing key; the private half is a secret in the data repo.
 const VAPID_PUBLIC = 'BNtTFZQXas0eEWmwaQFBmhMrnq4gJUSIKrujWWi9aU7ahPQ-Mb7_tmRVe3LCd0a5u2P2D-387voqtWP0B_EcqsQ';
 
@@ -30,6 +30,8 @@ const ICONS = {
   phone: S('<path d="M6.6 3.5h2.5l1.4 4-2 1.4a11 11 0 0 0 5.6 5.6l1.4-2 4 1.4v2.5A2 2 0 0 1 17.4 18 14.5 14.5 0 0 1 4.6 5.6 2 2 0 0 1 6.6 3.5z"/>'),
   link: S('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   copy: S('<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>'),
+  camera: S('<path d="M4 8.5A2 2 0 0 1 6 6.5h1.8l1.4-2h5.6l1.4 2H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.4"/>'),
+  barcode: S('<path d="M4 7V5.5A1.5 1.5 0 0 1 5.5 4H7M17 4h1.5A1.5 1.5 0 0 1 20 5.5V7M20 17v1.5a1.5 1.5 0 0 1-1.5 1.5H17M7 20H5.5A1.5 1.5 0 0 1 4 18.5V17"/><path d="M7.5 8v8M10 8v8M13 8v8M16.5 8v8" stroke-width="1.6"/>'),
   list: S('<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.8"/>'),
   hourglass: S('<path d="M7 3.5h10M7 20.5h10"/><path d="M8 3.5v3.2a4 4 0 0 0 1.6 3.2L12 12l2.4-2.1A4 4 0 0 0 16 6.7V3.5"/><path d="M8 20.5v-3.2a4 4 0 0 1 1.6-3.2L12 12l2.4 2.1a4 4 0 0 1 1.6 3.2v3.2"/>'),
 };
@@ -719,12 +721,23 @@ function unitOptions(sel, units = ['day', 'week', 'month', 'year']) {
   return units.map(u => `<option value="${u}" ${u === sel ? 'selected' : ''}>${u}s</option>`).join('');
 }
 
-function openEdit(id, after, focus) {
+function openEdit(id, after, focus, prefill) {
   const existing = id ? byId(id) : null;
   const it = existing ? structuredClone(existing) : newItem({ category: state.filter.category !== 'all' ? state.filter.category : 'documents', repeat: { n: 1, unit: 'year' } });
+  if (prefill) {
+    const { details: pd, ...rest } = prefill;
+    Object.assign(it, rest);
+    it.details = { ...it.details, ...pd };
+  }
   const d = it.details || {};
   const form = el(`
     <form autocomplete="off">
+      ${existing || prefill ? '' : `
+      <div class="scan-row">
+        <button type="button" class="glass scan-btn" data-scan="passport">${ICONS.camera}<span>Scan passport</span></button>
+        <button type="button" class="glass scan-btn" data-scan="license">${ICONS.barcode}<span>Scan license</span></button>
+      </div>
+      <p class="fnote" style="margin:-6px 6px 18px">Fills in the expiry date and number. For a license, photograph the barcode on the back. Photos are read on this phone and never saved.</p>`}
       <div class="fgroup">
         <div class="frow full"><input name="name" placeholder="Name (e.g. Passport)" value="${esc(it.name)}" required maxlength="80" style="font-size:18px;font-weight:600"></div>
         <div class="frow"><label>Category</label>
@@ -778,6 +791,25 @@ function openEdit(id, after, focus) {
   nameInput.addEventListener('input', updateBtn); updateBtn();
 
   form.addEventListener('submit', e => { e.preventDefault(); submit(); });
+  $$('[data-scan]', form).forEach(b => b.addEventListener('click', () => {
+    const kind = b.dataset.scan;
+    startScan(kind, r => {
+      const pre = scanPrefill(kind, r);
+      const match = live().find(i => kind === 'passport' ? /passport/i.test(i.name) : /driver|licen[cs]e/i.test(i.name));
+      sh.close();
+      if (match) {
+        // Update the existing item instead of making a duplicate.
+        const { name, category, ...upd } = pre;
+        if (match.details?.provider) delete upd.details.provider;
+        openEdit(match.id, after, null, upd);
+        toast(`Updating your ${match.name}. Check it, then tap Done`, 3500);
+      } else {
+        openEdit(null, after, null, pre);
+        toast('Check the details, then tap Add', 3000);
+      }
+    });
+  }));
+  if (prefill) $$('input[name="due"], input[name="number"]', form).forEach(i => i.closest('.frow').classList.add('filled'));
   $('[data-act="delete"]', form)?.addEventListener('click', () => {
     if (!confirm(`Delete “${it.name}”?`)) return;
     removeItem(it.id);
@@ -787,7 +819,7 @@ function openEdit(id, after, focus) {
   });
 
   if (focus === 'due') setTimeout(() => form.due.focus(), 450);
-  else if (!existing) setTimeout(() => nameInput.focus(), 450);
+  else if (!existing && !prefill) setTimeout(() => nameInput.focus(), 450);
 
   function submit() {
     const f = form;
@@ -811,12 +843,63 @@ function openEdit(id, after, focus) {
 }
 
 /* =========================================================
+   Scanning (scan.js loads on first use)
+   ========================================================= */
+function loadScanner() {
+  return loadScanner.p ||= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'scan.js';
+    s.onload = () => res(window.Scanner);
+    s.onerror = () => { loadScanner.p = null; rej(new Error('Could not load the scanner. Are you online?')); };
+    document.head.appendChild(s);
+  });
+}
+
+// Opens the camera / photo picker (must run inside a tap), then reads the photo.
+function startScan(kind, onResult) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.style.display = 'none';
+  document.body.appendChild(input);
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    input.parentNode && input.parentNode.removeChild(input);
+    if (!file) return;
+    const body = el(`<div class="scanning"><div class="spinner"></div><p>Preparing…</p><span>${kind === 'passport' ? 'Reading the two lines of &lt;&lt;&lt; text at the bottom of the photo page' : 'Reading the barcode on the back of the card'}</span></div>`);
+    const sh = openSheet({ title: kind === 'passport' ? 'Scanning passport' : 'Scanning license', left: null, body });
+    const say = t => { $('p', body).textContent = t; };
+    try {
+      const S = await loadScanner();
+      const r = kind === 'passport' ? await S.scanPassport(file, say) : await S.scanLicense(file, say);
+      sh.close();
+      onResult(r);
+    } catch (err) {
+      console.error(err);
+      sh.close();
+      toast(err.message || 'Scan failed', 5500);
+    }
+  }, { once: true });
+  input.click();
+}
+
+function scanPrefill(kind, r) {
+  if (kind === 'passport') {
+    const issuer = r.nationality === 'USA' || r.issuer === 'USA' ? 'U.S. Department of State' : (r.issuer || r.nationality || '');
+    return { name: 'Passport', category: 'documents', due: r.expiry, repeat: { n: 10, unit: 'year' }, warn: { n: 9, unit: 'month' }, details: { ...(issuer ? { provider: issuer } : {}), ...(r.number ? { number: r.number } : {}) } };
+  }
+  return { name: "Driver's license", category: 'documents', due: r.expiry, repeat: { n: r.years || 4, unit: 'year' }, warn: { n: 2, unit: 'month' }, details: { ...(r.issuer ? { provider: r.issuer } : {}), ...(r.number ? { number: r.number } : {}) } };
+}
+
+/* =========================================================
    Renew sheet
    ========================================================= */
 function openRenew(id, after) {
   const it = byId(id);
   if (!it) return;
   const next = it.repeat ? addInterval(it.due, it.repeat.n, it.repeat.unit) : '';
+  const scanKind = /passport/i.test(it.name) ? 'passport' : /driver|licen[cs]e/i.test(it.name) ? 'license' : null;
+  let scanned = null;
   const form = el(`
     <form>
       <div class="fgroup">
@@ -827,15 +910,24 @@ function openRenew(id, after) {
       <div class="fgroup">
         <div class="frow"><label>New expiry</label><input type="date" name="next" value="${next}"></div>
       </div>
+      ${scanKind ? `<button type="button" class="glass scan-btn wide" data-scan="${scanKind}" style="margin:-6px 0 18px">${ICONS[scanKind === 'passport' ? 'camera' : 'barcode']}<span>Scan the new ${scanKind === 'passport' ? 'passport' : 'license'}</span></button>` : ''}
       <p class="fnote">${it.repeat
         ? `Pre-filled ${esc(repeatText(it.repeat).toLowerCase())} after the last due date. If the new card or document shows a different date, use that.`
         : 'This doesn\u2019t repeat. Leave the date empty and it moves to Done.'}</p>
       <button class="btn btn-primary" type="submit">${ICONS.check}Save</button>
     </form>`);
   const sh = openSheet({ title: it.repeat ? 'Mark as renewed' : 'Mark as done', left: { label: 'Cancel' }, body: form });
+  $('[data-scan]', form)?.addEventListener('click', () => startScan(scanKind, r => {
+    scanned = r;
+    form.next.value = r.expiry;
+    const row = form.next.closest('.frow');
+    row.classList.remove('filled'); void row.offsetWidth; row.classList.add('filled');
+    toast(`New expiry: ${fmtDate(r.expiry)}`);
+  }));
   form.addEventListener('submit', e => {
     e.preventDefault();
     const cost = form.cost.value.trim();
+    if (scanned?.number && form.next.value === scanned.expiry) it.details = { ...it.details, number: scanned.number };
     it.history = [{ on: form.on.value || todayStr(), due: it.due, ...(cost ? { cost } : {}) }, ...(it.history || [])];
     if (cost) it.details = { ...it.details, cost };
     const nx = form.next.value;

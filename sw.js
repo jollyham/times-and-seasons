@@ -1,6 +1,6 @@
 // Times and Seasons service worker: offline app shell. Bump VERSION on each release.
-const VERSION = 'ts-1.1.0';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'ts-1.2.0';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'scan.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

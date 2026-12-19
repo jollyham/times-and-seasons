@@ -27,4 +27,14 @@ The token is saved only in the app's storage on that device. To revoke access, d
 - [x] Items, statuses, renew and roll forward, history, starter list
 - [x] GitHub sync across devices
 - [x] Push notifications (daily GitHub Action in the data repo + Web Push)
-- [ ] Scan a passport (MRZ) or driver's license (PDF417 barcode) to fill in the date
+- [x] Scan a passport (MRZ) or driver's license (PDF417 barcode) to fill in the date
+
+## Scanning
+
+Tap **+** → **Scan passport** or **Scan license**, or use **Scan the new passport / license** in *Mark as renewed*. Scanning runs entirely on the phone, and photos are never saved or uploaded.
+
+- **Passport:** reads the two machine-readable `<<<` lines with [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0). The expiry is accepted only if its ICAO check digit passes. The document number is filled in only if its own check digit passes.
+- **Driver's license:** decodes the PDF417 barcode on the back with [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT) and parses the AAMVA fields: expiry, number, issuing state, and the renewal interval from the issue date.
+
+The libraries are stored in `vendor/` with their licenses. They load only the first time you scan, which is about 7 MB.
+
