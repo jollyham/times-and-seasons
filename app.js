@@ -1,7 +1,52 @@
 'use strict';
 /* Times and Seasons — renewals and deadlines with reminders that come early. */
 
-const APP_VERSION = '1.2.0';
+// Don't run inside another site's frame.
+if (typeof window !== 'undefined' && window.top !== window.self) { document.documentElement.hidden = true; throw new Error('framed'); }
+
+const APP_VERSION = '1.3.0';
+
+/* safety:start */
+// Nothing read from storage, a backup or the data repo is trusted to have the right shape.
+// Good items come back as the very same object, so loading never rewrites or re-syncs them.
+const UNITS = ['day', 'week', 'month', 'year'];
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const isDate = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+const isText = x => typeof x === 'string' || (typeof x === 'number' && isFinite(x));
+
+function cleanSpan(s, min, fallback) {
+  if (isObj(s) && UNITS.includes(s.unit)) {
+    if (Number.isInteger(s.n) && s.n >= min && s.n <= 100000) return s;
+    if (typeof s.n === 'string' && /^\d{1,5}$/.test(s.n) && +s.n >= min) return { ...s, n: +s.n };
+  }
+  return fallback;
+}
+
+function cleanItem(it) {
+  if (!isObj(it) || typeof it.id !== 'string' || !it.id) return null;
+  if (it.deleted) return it;
+  const bad = {};
+  if (typeof it.name !== 'string') bad.name = isText(it.name) ? String(it.name) : 'Unnamed item';
+  if (typeof it.category !== 'string') bad.category = 'other';
+  if (it.due !== undefined && it.due !== null && it.due !== '' && !isDate(it.due)) bad.due = null;
+  if (it.repeat) { const r = cleanSpan(it.repeat, 1, null); if (r !== it.repeat) bad.repeat = r; }
+  const warn = cleanSpan(it.warn, 0, { n: 1, unit: 'month' });
+  if (warn !== it.warn) bad.warn = warn;
+  if (it.details !== undefined && it.details !== null) {
+    const d = isObj(it.details) ? Object.entries(it.details).filter(([, v]) => isText(v)) : [];
+    if (!isObj(it.details) || d.length !== Object.keys(it.details).length) bad.details = Object.fromEntries(d);
+  }
+  if (it.history !== undefined) {
+    const h = Array.isArray(it.history) ? it.history.filter(x => isObj(x) && isDate(x.on) && (!x.due || isDate(x.due)) && (x.cost === undefined || isText(x.cost))) : [];
+    if (!Array.isArray(it.history) || h.length !== it.history.length) bad.history = h;
+  }
+  for (const k of ['created', 'updated']) if (it[k] !== undefined && typeof it[k] !== 'string') bad[k] = '';
+  return Object.keys(bad).length ? { ...it, ...bad } : it;
+}
+
+const cleanItems = list => (Array.isArray(list) ? list : []).map(cleanItem).filter(Boolean);
+/* safety:end */
+
 // Public half of the Web Push signing key; the private half is a secret in the data repo.
 const VAPID_PUBLIC = 'BNtTFZQXas0eEWmwaQFBmhMrnq4gJUSIKrujWWi9aU7ahPQ-Mb7_tmRVe3LCd0a5u2P2D-387voqtWP0B_EcqsQ';
 
@@ -186,7 +231,7 @@ const LS = {
 };
 
 const state = {
-  items: LS.get('lt.items', []),           // includes tombstones { id, deleted: true, updated }
+  items: cleanItems(LS.get('lt.items', [])),           // includes tombstones { id, deleted: true, updated }
   filter: { status: null, category: 'all', q: '' },
   sync: LS.get('lt.sync', null),           // { owner, repo, path, token, sha, lastSync }
   syncState: 'off',
@@ -256,7 +301,7 @@ const Sync = {
     const text = b64decode(j.content || '');
     let data = { items: [] };
     if (text.trim()) data = JSON.parse(text);
-    return { items: Array.isArray(data.items) ? data.items : [], sha: j.sha, data };
+    return { items: cleanItems(data.items), sha: j.sha, data };
   },
 
   async putRemote(items, sha) {
@@ -288,6 +333,7 @@ const Sync = {
     this.running = true;
     this.setState('syncing');
     try {
+      await this.test(state.sync);
       for (let attempt = 0; attempt < 4; attempt++) {
         const remote = await this.fetchRemote();
         const merged = mergeItems(state.items, remote.items);
@@ -330,6 +376,7 @@ const Sync = {
     if (res.status === 404) throw new Error(`Can't see ${cfg.owner}/${cfg.repo}. Check the names and that the token has access to this repo.`);
     if (!res.ok) throw new Error(`GitHub error ${res.status}`);
     const repo = await res.json();
+    if (repo.private !== true) throw new Error('That repo is public. Use a private repo so your items stay private.');
     if (repo.permissions && !repo.permissions.push) throw new Error('This token can read the repo but not write to it. Give it Contents: Read and write.');
     return repo;
   },
@@ -750,13 +797,13 @@ function openEdit(id, after, focus, prefill) {
         <div class="frow"><label>Due / expires</label><input type="date" name="due" value="${esc(it.due || '')}"></div>
         <div class="frow"><label>Repeats</label>
           <div class="pair">
-            <input class="num" name="repeatN" type="number" inputmode="numeric" min="1" max="99" value="${it.repeat ? it.repeat.n : 1}">
+            <input class="num" name="repeatN" type="number" inputmode="numeric" min="1" max="99" value="${esc(it.repeat ? it.repeat.n : 1)}">
             <select name="repeatUnit"><option value="none" ${!it.repeat ? 'selected' : ''}>never</option>${unitOptions(it.repeat?.unit, ['week', 'month', 'year'])}</select>
           </div>
         </div>
         <div class="frow"><label>Remind me</label>
           <div class="pair">
-            <input class="num" name="warnN" type="number" inputmode="numeric" min="0" max="99" value="${it.warn.n}">
+            <input class="num" name="warnN" type="number" inputmode="numeric" min="0" max="99" value="${esc(it.warn.n)}">
             <select name="warnUnit">${unitOptions(it.warn.unit)}</select>
             <span style="color:var(--text-2)">before</span>
           </div>
@@ -908,7 +955,7 @@ function openRenew(id, after) {
       </div>
       <div class="flabel">${it.repeat ? 'Next due date' : 'Next due date (optional)'}</div>
       <div class="fgroup">
-        <div class="frow"><label>New expiry</label><input type="date" name="next" value="${next}"></div>
+        <div class="frow"><label>New expiry</label><input type="date" name="next" value="${esc(next)}"></div>
       </div>
       ${scanKind ? `<button type="button" class="glass scan-btn wide" data-scan="${scanKind}" style="margin:-6px 0 18px">${ICONS[scanKind === 'passport' ? 'camera' : 'barcode']}<span>Scan the new ${scanKind === 'passport' ? 'passport' : 'license'}</span></button>` : ''}
       <p class="fnote">${it.repeat
@@ -1086,7 +1133,6 @@ function openSettings() {
         LS.set('lt.sync', cfg);
         await Sync.run();
         toast(state.syncState === 'error' ? state.syncMsg : `Connected · ${live().length} items`);
-        if (!repo.private) toast('Heads up: that repo is public. Make it private in GitHub settings.', 5000);
       } catch (err) {
         toast(err.message, 4500);
       }
@@ -1113,7 +1159,7 @@ function openSettings() {
         const data = JSON.parse(await file.text());
         const items = Array.isArray(data) ? data : data.items;
         if (!Array.isArray(items) || items.some(i => !i.id)) throw new Error('bad');
-        state.items = mergeItems(state.items, items);
+        state.items = mergeItems(state.items, cleanItems(items));
         save();
         toast(`Imported ${items.filter(i => !i.deleted).length} items`);
         draw();
@@ -1177,6 +1223,7 @@ const Push = {
     if (!Sync.enabled()) throw new Error('Connect sync first: reminders are sent from your data repo.');
     const s = state.sync;
     const url = `https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/contents/subscriptions.json`;
+    await Sync.test(s);
     for (let attempt = 0; attempt < 4; attempt++) {
       const res = await fetch(`${url}?ref=${encodeURIComponent(s.branch || 'main')}&t=${Date.now()}`, { headers: Sync.headers(), cache: 'no-store' });
       let list = [], sha;
